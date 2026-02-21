@@ -92,6 +92,19 @@ app.post('/api/passwords/get', async (req, res) => {
 
 // Start the server
 const PORT = process.env.PORT || 5000;
+
+// --- GET ALL SAVED SERVICES ---
+app.get('/api/passwords/list', async (req, res) => {
+    try {
+        // Just grab the names, sort them alphabetically
+        const result = await pool.query('SELECT service FROM passwords ORDER BY service ASC');
+        const services = result.rows.map(row => row.service);
+        res.json({ services });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: "Server error while fetching services." });
+    }
+});
 app.listen(PORT, () => {
     console.log(`🚀 Advanced Vault API is running on http://localhost:${PORT}`);
 });

@@ -1,0 +1,84 @@
+{
+  "vault_config": {
+    "salt": "597fade313058c714b71aaad77ce6314",
+    "canary": "b3926a2179aa43a96e5774fdf90c14aedd6fea3dbb145967b1c2e7b62771c3f793b2989c67e1e5152f7be41cb3d6",
+    "version": 2
+  },
+  "passwords": {
+    "38c93d51-b782-408e-95a9-65cf24a80ff6": {
+      "id": "38c93d51-b782-408e-95a9-65cf24a80ff6",
+      "service": "Git2",
+      "username": null,
+      "password": "04c20189798e232ce57e96725ac2f17f28c040af257cf49824c517333c64d4faf1f4",
+      "notes": null,
+      "category": "General",
+      "url": null,
+      "createdAt": "2026-04-06T21:05:47.106Z",
+      "updatedAt": "2026-04-06T21:05:47.107Z"
+    },
+    "80e64b86-45d1-492a-978d-1b3402f4ac82": {
+      "id": "80e64b86-45d1-492a-978d-1b3402f4ac82",
+      "service": "Git",
+      "password": "99485ed829bc6eec516b6ce3a535e6da589df3d6025bcc93e38ac08efda09d07bffa",
+      "notes": null,
+      "category": "General",
+      "url": null,
+      "createdAt": "2026-04-06T21:05:47.107Z",
+      "updatedAt": "2026-04-09T20:00:38.516Z"
+    },
+    "5b42ba35-f9bd-47ca-8480-39491a0d3642": {
+      "id": "5b42ba35-f9bd-47ca-8480-39491a0d3642",
+      "service": "git",
+      "password": "5c87ebee7c2dab0e5439b4e07b7796553e086a1144096b98cbbf653eb8e61bcd2315",
+      "notes": null,
+      "category": "Shopping",
+      "url": null,
+      "createdAt": "2026-04-06T21:05:47.107Z",
+      "updatedAt": "2026-04-09T20:00:02.662Z"
+    },
+    "a0415590-b068-434f-a732-2d9d90ec0ebd": {
+      "id": "a0415590-b068-434f-a732-2d9d90ec0ebd",
+      "service": "ceo@rashed.org",
+      "username": null,
+      "password": "1faee5e8eb78a5fa4c51b1e5dee40a403ce940956f8bd44e49bf73f6a2f836dee0c0",
+      "notes": null,
+      "category": "General",
+      "url": null,
+      "createdAt": "2026-04-06T21:05:47.107Z",
+      "updatedAt": "2026-04-06T21:05:47.107Z"
+    },
+    "df3ce87d-46b1-41e3-8a31-ddd3a7688a97": {
+      "id": "df3ce87d-46b1-41e3-8a31-ddd3a7688a97",
+      "service": "boot",
+      "password": "2fc7def327e0cbaf2306925b7aae31a861caa7999caabae83c523f757adcea02bf64799d38c009e209069c23",
+      "category": "Development",
+      "createdAt": "2026-04-06T21:08:16.931Z",
+      "updatedAt": "2026-04-06T21:08:16.931Z"
+    },
+    "274728d1-1135-4212-b50e-cdcf5f3f761f": {
+      "id": "274728d1-1135-4212-b50e-cdcf5f3f761f",
+      "service": "Asus",
+      "password": "a6c4ab45c4afbfb877d5e0e435708d58f5779a7b90e61525fe8f3bb8a681751b6944334812c472c2c6b2afe73eed11f4",
+      "notes": "f28833a86e4cd8e0e94dd3ba3bf2b1223d27945e40fcb07a2bfc09a96fd4",
+      "category": "Work",
+      "createdAt": "2026-04-09T18:41:47.175Z",
+      "updatedAt": "2026-04-09T18:41:47.175Z"
+    },
+    "1dff3bca-30e1-4c11-941e-e6d263bb8c47": {
+      "id": "1dff3bca-30e1-4c11-941e-e6d263bb8c47",
+      "service": "trendy",
+      "password": "8992651ddab00883707f79b54e01cae67f85a71c9f9cda58aab9cc2e345b52997be3793a1c1f94111d64543afe2ba15f",
+      "category": "General",
+      "createdAt": "2026-04-09T19:37:36.149Z",
+      "updatedAt": "2026-04-09T19:37:36.149Z"
+    },
+    "47c4e644-fb9e-4988-8247-d8ac6b1cc41b": {
+      "id": "47c4e644-fb9e-4988-8247-d8ac6b1cc41b",
+      "service": "Apple",
+      "password": "1e52caf2879553443ba3898f42cf6c8223df22710471d23d0cbac651d3f9dbca191444ba7c2502ff55a7db68435808fa",
+      "category": "Shopping",
+      "createdAt": "2026-04-09T19:40:33.390Z",
+      "updatedAt": "2026-04-09T19:40:33.390Z"
+    }
+  }
+}

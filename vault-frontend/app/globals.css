@@ -1,1 +1,52 @@
 @import "tailwindcss";
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: #f1f5f9; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+/* ── Modal animation ── */
+@keyframes modalIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ── Animated lock SVG background on login ── */
+@keyframes floatLock {
+  0%, 100% { transform: translateY(0px) rotate(-4deg) scale(1); }
+  50%       { transform: translateY(-18px) rotate(4deg) scale(1.04); }
+}
+@keyframes pulseRing {
+  0%, 100% { opacity: 0.18; transform: scale(1); }
+  50%       { opacity: 0.32; transform: scale(1.08); }
+}
+@keyframes shimmer {
+  0%   { background-position: -400px 0; }
+  100% { background-position:  400px 0; }
+}
+@keyframes driftA {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33%       { transform: translate(30px, -20px) scale(1.1); }
+  66%       { transform: translate(-20px, 15px) scale(0.95); }
+}
+@keyframes driftB {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  40%       { transform: translate(-25px, 20px) scale(1.08); }
+  70%       { transform: translate(20px, -10px) scale(0.93); }
+}
+@keyframes spinSlow {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.lock-float  { animation: floatLock  4s ease-in-out infinite; }
+.pulse-ring  { animation: pulseRing  3s ease-in-out infinite; }
+.drift-a     { animation: driftA    12s ease-in-out infinite; }
+.drift-b     { animation: driftB    15s ease-in-out infinite; }
+.spin-slow   { animation: spinSlow  20s linear infinite; }
+.fade-up     { animation: fadeUp   0.5s ease both; }

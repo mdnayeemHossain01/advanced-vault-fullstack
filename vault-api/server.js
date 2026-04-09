@@ -6,105 +6,260 @@ const { deriveKey, encryptPassword, decryptPassword, generateSecurePassword } = 
 
 const app = express();
 
-// Middleware
-app.use(cors()); // Allows our future frontend to make requests
-app.use(express.json()); // Allows our API to read JSON bodies
+// ── Security: restrict to localhost only ──────────────────────────────────────
+app.use(cors({
+    origin: ['http://localhost:3000', 'http://127.0.0.1:3000'],
+    methods: ['GET', 'POST', 'DELETE'],
+}));
 
-// --- Helper: Authenticate & Derive Key ---
-async function authenticateAndGetKey(masterPassword) {
-    const { rows } = await db.query('SELECT salt, canary FROM vault_config WHERE id = 1');
-    if (rows.length === 0) throw new Error("Vault not initialized.");
-    
-    const salt = Buffer.from(rows[0].salt, 'hex');
-    const encryptedCanary = Buffer.from(rows[0].canary, 'hex');
-    
+// ── Security: body size cap (prevents large payload attacks) ──────────────────
+app.use(express.json({ limit: '16kb' }));
+
+// ── Security: basic hardening headers ────────────────────────────────────────
+app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('X-XSS-Protection', '1; mode=block');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+});
+
+// ── Rate limiter: brute-force protection on all auth endpoints ────────────────
+// Tracks failed attempts per IP. Locks out for 15 min after 10 failures.
+const failedAttempts = new Map(); // ip → { count, lockedUntil }
+
+function checkRateLimit(ip) {
+    const now = Date.now();
+    const record = failedAttempts.get(ip) || { count: 0, lockedUntil: 0 };
+
+    if (record.lockedUntil > now) {
+        const remaining = Math.ceil((record.lockedUntil - now) / 60000);
+        throw new Error(`Too many failed attempts. Try again in ${remaining} minute(s).`);
+    }
+    return record;
+}
+
+function recordFailure(ip) {
+    const record = failedAttempts.get(ip) || { count: 0, lockedUntil: 0 };
+    record.count += 1;
+    if (record.count >= 10) {
+        record.lockedUntil = Date.now() + 15 * 60 * 1000; // 15 min lockout
+        record.count = 0;
+    }
+    failedAttempts.set(ip, record);
+}
+
+function recordSuccess(ip) {
+    failedAttempts.delete(ip);
+}
+
+// ── Helper: Authenticate & return encryption key ──────────────────────────────
+function authenticateAndGetKey(masterPassword, ip) {
+    checkRateLimit(ip);
+    const data = db.load();
+    if (!data.vault_config) throw new Error("Vault not initialized.");
+
+    const salt = Buffer.from(data.vault_config.salt, 'hex');
+    const encryptedCanary = Buffer.from(data.vault_config.canary, 'hex');
     const key = deriveKey(masterPassword, salt);
-    const verification = decryptPassword(encryptedCanary, key);
-    
-    if (verification !== 'vault_is_verified!') throw new Error("Invalid master password.");
+
+    if (decryptPassword(encryptedCanary, key) !== 'vault_is_verified!') {
+        recordFailure(ip);
+        throw new Error("Invalid master password.");
+    }
+    recordSuccess(ip);
     return key;
 }
 
-// --- REST API Endpoints ---
+function encryptField(value, key) {
+    if (!value) return null;
+    return encryptPassword(value, key).toString('hex');
+}
 
-// 1. Initialize a new vault (Only used the very first time)
-app.post('/api/init', async (req, res) => {
+function decryptField(hex, key) {
+    if (!hex) return null;
+    return decryptPassword(Buffer.from(hex, 'hex'), key);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 1. Initialize vault
+// ─────────────────────────────────────────────────────────────────────────────
+app.post('/api/init', (req, res) => {
     try {
         const { masterPassword } = req.body;
-        const { rows } = await db.query('SELECT * FROM vault_config WHERE id = 1');
-        if (rows.length > 0) return res.status(400).json({ error: "Vault already exists!" });
+        if (!masterPassword || masterPassword.length < 8) {
+            return res.status(400).json({ error: "Master password must be at least 8 characters." });
+        }
+        const data = db.load();
+        if (data.vault_config) return res.status(400).json({ error: "Vault already initialized." });
 
         const salt = crypto.randomBytes(16);
         const key = deriveKey(masterPassword, salt);
         const canary = encryptPassword("vault_is_verified!", key);
 
-        await db.query(
-            'INSERT INTO vault_config (id, salt, canary) VALUES (1, $1, $2)',
-            [salt.toString('hex'), canary.toString('hex')]
-        );
+        data.vault_config = {
+            salt: salt.toString('hex'),
+            canary: canary.toString('hex'),
+            version: 2,
+            createdAt: new Date().toISOString(),
+        };
+        db.save(data);
         res.json({ message: "Vault successfully initialized!" });
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
 });
 
-// 2. Add or Generate a password
-app.post('/api/passwords', async (req, res) => {
+// ─────────────────────────────────────────────────────────────────────────────
+// 2. Verify master password (used by login screen — no data returned)
+// ─────────────────────────────────────────────────────────────────────────────
+app.post('/api/verify', (req, res) => {
     try {
-        const { masterPassword, service, password } = req.body;
-        const key = await authenticateAndGetKey(masterPassword);
-        
-        // If no password is provided, generate a secure one!
-        const passwordToSave = password || generateSecurePassword();
-        const encrypted = encryptPassword(passwordToSave, key);
+        const { masterPassword } = req.body;
+        const ip = req.ip;
+        authenticateAndGetKey(masterPassword, ip);
+        res.json({ valid: true });
+    } catch (error) {
+        const status = error.message.includes("Too many") ? 429 : 401;
+        res.status(status).json({ error: error.message });
+    }
+});
 
-        await db.query(
-            'INSERT INTO passwords (service, encrypted_password) VALUES ($1, $2) ON CONFLICT (service) DO UPDATE SET encrypted_password = EXCLUDED.encrypted_password',
-            [service, encrypted.toString('hex')]
-        );
+// ─────────────────────────────────────────────────────────────────────────────
+// 3. List all entries (metadata only — no decryption, no auth needed)
+// ─────────────────────────────────────────────────────────────────────────────
+app.get('/api/passwords/list', (_req, res) => {
+    try {
+        const data = db.load();
+        const entries = Object.values(data.passwords).map(e => ({
+            id: e.id,
+            service: e.service,
+            username_set: !!e.username,
+            category: e.category || 'General',
+            url: e.url || null,
+            updatedAt: e.updatedAt,
+            createdAt: e.createdAt,
+        }));
+        entries.sort((a, b) => a.service.localeCompare(b.service));
+        res.json({ entries });
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
 
-        res.json({ 
-            message: `Password for ${service} secured in database.`, 
-            generatedPassword: password ? null : passwordToSave 
+// ─────────────────────────────────────────────────────────────────────────────
+// 4. Get unique categories
+// ─────────────────────────────────────────────────────────────────────────────
+app.get('/api/passwords/categories', (_req, res) => {
+    try {
+        const data = db.load();
+        const cats = [...new Set(
+            Object.values(data.passwords).map(e => e.category || 'General')
+        )].sort();
+        res.json({ categories: cats });
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 5. Add or update an entry (requires master password)
+// ─────────────────────────────────────────────────────────────────────────────
+app.post('/api/passwords', (req, res) => {
+    try {
+        const { masterPassword, id, service, password, notes, category, url } = req.body;
+        const key = authenticateAndGetKey(masterPassword, req.ip);
+        const data = db.load();
+
+        const now = new Date().toISOString();
+        const entryId = id || crypto.randomUUID();
+        const existing = data.passwords[entryId];
+
+        const passwordToSave = password || (!id ? generateSecurePassword() : null);
+
+        data.passwords[entryId] = {
+            id: entryId,
+            service: (service || existing?.service || '').trim(),
+            password: passwordToSave ? encryptField(passwordToSave, key) : existing?.password,
+            notes: notes !== undefined ? encryptField(notes, key) : existing?.notes,
+            category: category || existing?.category || 'General',
+            url: url !== undefined ? (url || null) : existing?.url,
+            createdAt: existing?.createdAt || now,
+            updatedAt: now,
+        };
+
+        db.save(data);
+        res.json({
+            message: `Password for ${service} secured.`,
+            id: entryId,
+            generatedPassword: !password && !id ? passwordToSave : null,
         });
     } catch (error) {
-        res.status(401).json({ error: error.message });
+        const status = error.message.includes("Too many") ? 429 : 401;
+        res.status(status).json({ error: error.message });
     }
 });
 
-// 3. Retrieve a decrypted password
-app.post('/api/passwords/get', async (req, res) => {
+// ─────────────────────────────────────────────────────────────────────────────
+// 6. Get a single decrypted entry (requires master password)
+// ─────────────────────────────────────────────────────────────────────────────
+app.post('/api/passwords/get', (req, res) => {
     try {
-        const { masterPassword, service } = req.body;
-        const key = await authenticateAndGetKey(masterPassword);
-        
-        const { rows } = await db.query('SELECT encrypted_password FROM passwords WHERE service = $1', [service]);
-        if (rows.length === 0) return res.status(404).json({ error: "Service not found." });
+        const { masterPassword, id } = req.body;
+        const key = authenticateAndGetKey(masterPassword, req.ip);
+        const data = db.load();
 
-        const encryptedBuffer = Buffer.from(rows[0].encrypted_password, 'hex');
-        const decrypted = decryptPassword(encryptedBuffer, key);
+        const entry = data.passwords[id];
+        if (!entry) return res.status(404).json({ error: "Entry not found." });
 
-        res.json({ service: service, password: decrypted });
+        res.json({
+            id: entry.id,
+            service: entry.service,
+            password: decryptField(entry.password, key),
+            notes: decryptField(entry.notes, key),
+            category: entry.category,
+            url: entry.url,
+            createdAt: entry.createdAt,
+            updatedAt: entry.updatedAt,
+        });
     } catch (error) {
-        res.status(401).json({ error: error.message });
+        const status = error.message.includes("Too many") ? 429 : 401;
+        res.status(status).json({ error: error.message });
     }
 });
 
-// Start the server
-const PORT = process.env.PORT || 5000;
-
-// --- GET ALL SAVED SERVICES ---
-app.get('/api/passwords/list', async (req, res) => {
+// ─────────────────────────────────────────────────────────────────────────────
+// 7. Delete an entry (requires master password)
+// ─────────────────────────────────────────────────────────────────────────────
+app.delete('/api/passwords/:id', (req, res) => {
     try {
-        // Just grab the names, sort them alphabetically
-        const result = await pool.query('SELECT service FROM passwords ORDER BY service ASC');
-        const services = result.rows.map(row => row.service);
-        res.json({ services });
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: "Server error while fetching services." });
+        const { masterPassword } = req.body;
+        authenticateAndGetKey(masterPassword, req.ip);
+        const data = db.load();
+
+        if (!data.passwords[req.params.id]) {
+            return res.status(404).json({ error: "Entry not found." });
+        }
+        delete data.passwords[req.params.id];
+        db.save(data);
+        res.json({ message: "Entry deleted." });
+    } catch (error) {
+        const status = error.message.includes("Too many") ? 429 : 401;
+        res.status(status).json({ error: error.message });
     }
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 8. Generate a secure password preview
+// ─────────────────────────────────────────────────────────────────────────────
+app.post('/api/generate-password', (_req, res) => {
+    res.json({ password: generateSecurePassword() });
+});
+
+const PORT = process.env.PORT || 5001;
 app.listen(PORT, () => {
-    console.log(`🚀 Advanced Vault API is running on http://localhost:${PORT}`);
+    console.log(`\n  Advanced Vault API`);
+    console.log(`  Running on http://localhost:${PORT}`);
+    console.log(`  CORS restricted to localhost:3000\n`);
 });

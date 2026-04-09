@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(curl -sv http://localhost:5000/api/passwords/list)",
+      "Bash(PORT=5001 node server.js)",
+      "Bash(curl -s http://localhost:5001/api/passwords/list)"
+    ]
+  }
+}

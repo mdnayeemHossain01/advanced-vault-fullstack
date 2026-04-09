@@ -2,61 +2,60 @@ const crypto = require('crypto');
 
 const ALGORITHM = 'aes-256-gcm';
 
-// 1. Key Derivation (Translating Python's hashlib.scrypt)
+// 1. Key Derivation — scrypt (memory-hard, brute-force resistant)
 function deriveKey(masterPassword, salt) {
-    // We use the exact same parameters as your Python version to ensure compatibility
     return crypto.scryptSync(masterPassword, salt, 32, { N: 16384, r: 8, p: 1 });
 }
 
-// 2. Encryption (Translating Python's AESGCM.encrypt)
+// 2. Encryption — AES-256-GCM with random 96-bit IV per encryption
 function encryptPassword(text, key) {
-    const iv = crypto.randomBytes(12); // 12-byte nonce
+    const iv = crypto.randomBytes(12);
     const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
-    
+
     let encrypted = cipher.update(text, 'utf8');
     encrypted = Buffer.concat([encrypted, cipher.final()]);
-    
-    const authTag = cipher.getAuthTag(); // 16-byte authentication tag
-    
-    // Combine IV + Ciphertext + AuthTag exactly like the Python prototype did
+    const authTag = cipher.getAuthTag(); // 128-bit GCM authentication tag
+
+    // Layout: [12B IV][ciphertext][16B auth tag]
     return Buffer.concat([iv, encrypted, authTag]);
 }
 
-// 3. Decryption (Translating Python's AESGCM.decrypt)
+// 3. Decryption — verifies auth tag before returning plaintext
 function decryptPassword(encryptedBuffer, key) {
     try {
-        // Extract the pieces based on their byte lengths
         const iv = encryptedBuffer.subarray(0, 12);
         const authTag = encryptedBuffer.subarray(encryptedBuffer.length - 16);
         const encryptedText = encryptedBuffer.subarray(12, encryptedBuffer.length - 16);
 
         const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
         decipher.setAuthTag(authTag);
-        
+
         let decrypted = decipher.update(encryptedText);
         decrypted = Buffer.concat([decrypted, decipher.final()]);
-        
         return decrypted.toString('utf8');
-    } catch (error) {
-        return null; // Decryption failed (wrong password or tampered data)
+    } catch {
+        return null; // Wrong key or tampered data
     }
 }
 
-// 4. Password Generator
-function generateSecurePassword(length = 16) {
-    const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()-_=+";
-    let password = "";
-    const randomValues = crypto.randomBytes(length);
-    for (let i = 0; i < length; i++) {
-        password += charset[randomValues[i] % charset.length];
+// 4. Cryptographically secure password generator
+// Uses rejection sampling to eliminate modulo bias
+function generateSecurePassword(length = 20) {
+    const charset = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()-_=+';
+    const charsetLen = charset.length;
+    // Discard bytes >= this value to avoid modulo bias
+    const maxValid = 256 - (256 % charsetLen);
+
+    let password = '';
+    while (password.length < length) {
+        const buf = crypto.randomBytes(length * 2);
+        for (let i = 0; i < buf.length && password.length < length; i++) {
+            if (buf[i] < maxValid) {
+                password += charset[buf[i] % charsetLen];
+            }
+        }
     }
     return password;
 }
 
-// Export the functions so our other files can use them
-module.exports = { 
-    deriveKey, 
-    encryptPassword, 
-    decryptPassword, 
-    generateSecurePassword 
-};
+module.exports = { deriveKey, encryptPassword, decryptPassword, generateSecurePassword };
